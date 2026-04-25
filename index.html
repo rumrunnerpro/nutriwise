@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="NutriWise — offline nutrition tracker, grocery prices, recipes, and more">
+  <meta name="theme-color" content="#2d6a4f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NutriWise">
+  <title>NutriWise</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Preconnect for Chart.js CDN -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+
+  <!-- App CSS -->
+  <link rel="stylesheet" href="styles.css">
+
+  <!-- Inline splash styles so first paint is fast -->
+  <style>
+    #splash {
+      position: fixed;
+      inset: 0;
+      background: #2d6a4f;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      transition: opacity .4s ease .2s;
+    }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    #splash .splash-logo { font-size: 5rem; margin-bottom: 10px; }
+    #splash .splash-name {
+      font-size: 2rem;
+      font-weight: 800;
+      color: #d8f3dc;
+      letter-spacing: .02em;
+    }
+    #splash .splash-tagline {
+      font-size: .9rem;
+      color: #95d5b2;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Splash screen -->
+  <div id="splash">
+    <div class="splash-logo">🥦</div>
+    <div class="splash-name">NutriWise</div>
+    <div class="splash-tagline">Your offline nutrition companion</div>
+  </div>
+
+  <!-- App shell -->
+  <div id="app">
+    <!-- Section content rendered here by JS -->
+    <main id="main-content" role="main" aria-live="polite"></main>
+
+    <!-- Bottom navigation -->
+    <nav id="bottom-nav" role="navigation" aria-label="Main navigation">
+      <button class="nav-tab active" data-tab="log"      aria-label="Today's Log">
+        <span class="nav-icon">🏠</span>
+        <span class="nav-label">Today</span>
+      </button>
+      <button class="nav-tab" data-tab="recipes"  aria-label="Recipes">
+        <span class="nav-icon">🍽️</span>
+        <span class="nav-label">Recipes</span>
+      </button>
+      <button class="nav-tab" data-tab="shopping" aria-label="Shopping Lists">
+        <span class="nav-icon">🛒</span>
+        <span class="nav-label">Shopping</span>
+      </button>
+      <button class="nav-tab" data-tab="prices"   aria-label="Grocery Prices">
+        <span class="nav-icon">💰</span>
+        <span class="nav-label">Prices</span>
+      </button>
+      <button class="nav-tab" data-tab="stats"    aria-label="Stats &amp; Charts">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Stats</span>
+      </button>
+      <button class="nav-tab" data-tab="settings" aria-label="Settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast container (populated by JS) -->
+  <div id="toast-container"></div>
+
+  <!-- Chart.js from CDN (loaded before modules that use it) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"
+          crossorigin="anonymous"
+          onerror="console.warn('Chart.js CDN failed — charts offline unavailable')"></script>
+
+  <!-- Core app scripts (order matters: app → db → modules → init) -->
+  <script src="app.js"></script>
+  <script src="db.js"></script>
+  <script src="log.js"></script>
+  <script src="recipes.js"></script>
+  <script src="shopping.js"></script>
+  <script src="prices.js"></script>
+  <script src="stats.js"></script>
+  <script src="settings.js"></script>
+
+  <script>
+    /* ============================================================
+       NutriWise — Router & Init
+       ============================================================ */
+    (function init() {
+      'use strict';
+
+      /* ---- Tab → Module map ---- */
+      const MODULES = {
+        log:      () => window.LogModule?.render(),
+        recipes:  () => window.RecipesModule?.render(),
+        shopping: () => window.ShoppingModule?.render(),
+        prices:   () => window.PricesModule?.render(),
+        stats:    () => window.StatsModule?.render(),
+        settings: () => window.SettingsModule?.render(),
+      };
+
+      let currentTab = 'log';
+
+      /* ---- Navigate to tab ---- */
+      function navigateTo(tab) {
+        if (!MODULES[tab]) return;
+        currentTab = tab;
+
+        // Update nav active state
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === tab);
+        });
+
+        // Scroll main content to top
+        const mc = document.getElementById('main-content');
+        if (mc) mc.scrollTop = 0;
+
+        // Render module
+        try {
+          MODULES[tab]();
+        } catch (err) {
+          console.error('NW render error:', err);
+          document.getElementById('main-content').innerHTML = `
+            <div class="empty-state" style="padding:60px 20px;">
+              <div class="empty-icon">⚠️</div>
+              <h3>Something went wrong</h3>
+              <p style="font-size:.8rem;color:var(--text-muted);">${err.message}</p>
+            </div>`;
+        }
+      }
+
+      /* ---- Bottom nav listeners ---- */
+      document.querySelectorAll('.nav-tab[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => navigateTo(btn.dataset.tab));
+      });
+
+      /* ---- Handle hardware back button (Android) ---- */
+      window.addEventListener('popstate', () => navigateTo(currentTab));
+
+      /* ---- Register service worker ---- */
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./service-worker.js')
+            .then(reg => console.log('SW registered, scope:', reg.scope))
+            .catch(err => console.warn('SW registration failed:', err));
+        });
+      }
+
+      /* ---- Prevent accidental zoom on double-tap ---- */
+      let lastTap = 0;
+      document.addEventListener('touchend', e => {
+        const now = Date.now();
+        if (now - lastTap < 300) e.preventDefault();
+        lastTap = now;
+      }, { passive: false });
+
+      /* ---- Install prompt (Android) ---- */
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      /* ---- Initial render after a tick (so splash shows) ---- */
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          // Greet the user
+          const profile = NW.getProfile();
+          const name    = profile?.name || 'Detlef';
+          const hour    = new Date().getHours();
+          const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+
+          // Render the log (home) tab first
+          navigateTo('log');
+
+          // Hide splash
+          const splash = document.getElementById('splash');
+          if (splash) {
+            splash.classList.add('hide');
+            setTimeout(() => splash.remove(), 700);
+          }
+
+          // Welcome toast after short delay
+          setTimeout(() => {
+            NW.showToast(`${greeting}, ${name}! 🥦`, 'success');
+          }, 800);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

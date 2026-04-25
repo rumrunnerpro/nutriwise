@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Node (in case anything is added later)
+node_modules/
+npm-debug.log*
+
+# Logs / temp
+*.log
+.tmp/
