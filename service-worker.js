@@ -3,7 +3,7 @@
    Caches all app files for fully offline use
    ============================================================ */
 
-const CACHE_NAME = 'nutriwise-v1';
+const CACHE_NAME = 'nutriwise-v2';
 
 const APP_FILES = [
   './',
